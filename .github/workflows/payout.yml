@@ -1,23 +1,17 @@
-name: 核对现金分红数据
+name: 验证分红与回报门槛
 on:
-  workflow_dispatch:
   push:
     branches: [data/annual-payout]
-    paths: ['tools/payout.py', '.github/workflows/payout.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  collect:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
-      - run: python -u tools/payout.py
-      - name: 保存待核对的原始数据到数据分支
-        if: github.ref == 'refs/heads/data/annual-payout'
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- staging/*.json.gz
-          git diff --cached --quiet || git commit -m '更新分红核对样本，不改动线上站点'
-          git push origin HEAD:refs/heads/data/annual-payout
+        with:
+          persist-credentials: false
+      - run: node --test tests/model.test.js
+      - run: python -m pip install --quiet playwright
+      - run: CHROMIUM=$(which google-chrome) python -u tests/browser.py
