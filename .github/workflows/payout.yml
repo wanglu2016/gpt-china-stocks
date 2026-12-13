@@ -1,0 +1,23 @@
+name: 核对现金分红数据
+on:
+  workflow_dispatch:
+  push:
+    branches: [data/annual-payout]
+    paths: ['tools/payout.py', '.github/workflows/payout.yml']
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -u tools/payout.py
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('payout.json.gz') != ''
+        with:
+          name: annual-dividends
+          path: payout.json.gz
+          retention-days: 3
