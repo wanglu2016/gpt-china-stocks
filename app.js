@@ -13,9 +13,10 @@ const link=(url,txt)=>`<a href="${esc(url)}" target="_blank" rel="noopener noref
 const key='cn.equity.notebook.v1',modal=$('#modal'),work=$('#work');
 const defaults={years:5,target:10,dilution:0,tax:0};
 const byID=new Map(), byHK=new Map(), drafts=new Map();
-let stocks, sectors, fx, current, side='focus',active='calc',market='A',params,book=[],hits=[],pointer=-1,timer,displayed=50,filter='';
-const choices=['测算','经营证据','历年财报','复查笔记'];
-const paths=['calc','evidence','past','record'];
+let restoreTab=null;
+let stocks, sectors, fx, current, side='focus',active='check',market='A',params,book=[],hits=[],pointer=-1,timer,displayed=50,filter='';
+const choices=['回报门槛','历年分红','经营证据','历年财报','详细试算'];
+const paths=['check','payout','evidence','past','calc'];
 const shareGuess=()=>params.units==='share';
 const unit=()=>shareGuess()?market==='A'?'元':'港元':'亿元';
 const stockcode=c=>[c.id.length===6?c.id:null,c.hk].filter(Boolean).join(' / ');
@@ -28,12 +29,15 @@ function writeBook(next){
   catch{toast('浏览器拒绝本地存储，请允许存储或使用导出功能');return false}
 }
 async function init(){
+  const source=Uint8Array.from(atob(window.BENCHMARKS),x=>x.charCodeAt(0));window.BENCHMARKS=null;
+  const benchmarks=await new Response(new Blob([source]).stream().pipeThrough(new DecompressionStream('deflate'))).json();
   const bytes=Uint8Array.from(atob(window.SNAPSHOT),x=>x.charCodeAt(0));window.SNAPSHOT=null;
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
   const pack=await new Response(stream).json();sectors=pack.sectors;fx=pack.fx;
   stocks=pack.rows.map(([id,name,ind,py,cap,a,hk,h,shares,rev,ni,cash,equity])=>{
     const r=reports[id];
     const c={id,name,ind,py,cap,a,hk,h,shares,ni,rev,cash,equity,end:pack.end,r,...r};
+    attachHistory(c,benchmarks[id]);
     const bridge=bridges[id];
     if(bridge)c.trailing=rnd((bridge.q4??(c.ni.at(-1)-bridge.prior))+bridge.now,3);
     c.search=[id,hk,name,c.py,sectors[ind],name.replace(/[-*].*$/,'')].join(' ').toLowerCase();
@@ -80,19 +84,19 @@ function choose(c,force){
   if(location.hash===hash)route();else location.hash=hash;
 }
 function route(){
-  const raw=location.hash.slice(1);
+  const [raw,tab]=location.hash.slice(1).split('/');
   current=byID.get(raw)||byHK.get(raw)||byID.get('600585');
-  market=raw===current.hk||current.id.length===5?'H':'A';active='calc';
+  market=raw===current.hk||current.id.length===5?'H':'A';active=restoreTab||(paths.includes(tab)?tab:'check');restoreTab=null;
   params=drafts.get(current.id)||make(current);drafts.set(current.id,params);
   if(!current.r&&side==='focus'){side='all';filter='';displayed=50}
   if((side==='AH'&&(!current.hk||current.id.length===5))||(filter&&current.ind!==filter)){side='all';filter=''}
   render();window.scrollTo(0,0);
 }
 function make(c){
-  const base=c.ni.at(-1)??0, prior=c.ni.filter(v=>v>0);
+  const base=c.ni.at(-1)??null;
   return {...defaults,units:c.shares?'share':'total',a:c.a,h:c.h,cap:c.cap,shares:c.shares,fx,
-    base:c.trailing??base,pe:c.pe||(isBank(c)?9:15),payout:c.payout??(base>0?30:0),
-    future:c.trailing>0?c.trailing:base>0?base:prior.length?rnd(median(prior)):null,revGrowth:0};
+    base:c.trailing??base,pe:c.pe||(isBank(c)?9:15),payout:c.typical.rate,
+    future:base>0?base:c.trailing>0?c.trailing:null,revGrowth:0};
 }
 function sidebar(){
   const group=side==='focus'?focus.map(i=>byID.get(i)):side==='AH'?stocks.filter(c=>c.hk&&c.id.length===6):stocks;
@@ -109,14 +113,19 @@ function sidebar(){
    <div class="muted footnote"><i></i> 附公告解读与复查清单</div>`;
 }
 function render(){
+  const code=market==='H'?current.hk:current.id;
+  const dest='#'+code+(active!=='check'&&paths.includes(active)?'/'+active:'');
+  if(location.hash!==dest&&(location.hash||active!=='check'))history.replaceState(null,'',dest);
   sidebar();const c=current;
   const toggle=c.id.length===6&&c.hk?`<div class="segments markets">${['A','H'].map(m=>`<button data-market="${m}" class="${m===market?'sel':''}">${m} 股 ${m==='A'?c.id:c.hk}</button>`).join('')}</div>`:`<span class="ticker">${market==='A'?'A 股':'港股'} · ${c.id}</span>`;
   work.innerHTML=`<div class="titleline"><div class="title"><h1>${esc(c.name)}</h1>${toggle}<span class="industry">${sectors[c.ind]}</span></div>
     <button class="primary" data-act="save">${icon('bookmark')}记下判断</button></div>
-    <div class="topic">${c.topic||'从买入成本倒推未来要实现的利润，再核对历史财报。'}</div>
-    ${active==='calc'?`<div class="steps" aria-label="快速操作"><button data-act="entry">改${shareGuess()?'买入价':'买入市值'}</button><button data-act="outcome">填利润看回报</button><button data-tab="evidence">${c.r?'查经营证据':'看核对清单'}</button></div>`:''}
-    <div class="tabs">${choices.map((v,i)=>`<button class="${active===paths[i]?'selected':''}" data-tab="${paths[i]}">${i===0?'买入测算':v}</button>`).join('')}</div><div id="section"></div>`;
-  if(active==='calc')calculator();
+    <div class="topic">${c.topic||'对照历年分红，看这笔投资有多依赖最后卖出的价格。'}</div>
+     ${active==='calc'||active==='check'?`<div class="steps" aria-label="快速操作"><button data-act="entry">改${shareGuess()?'买入价':'买入市值'}</button><button data-tab="payout">查历年分红</button><button data-tab="evidence">${c.r?'查经营证据':'看核对清单'}</button></div>`:''}
+    <div class="tabs">${choices.map((v,i)=>`<button class="${active===paths[i]?'selected':''}" data-tab="${paths[i]}">${v}</button>`).join('')}</div><div id="section"></div>`;
+  if(active==='check')overview();
+  else if(active==='payout')payoutView();
+  else if(active==='calc')calculator();
   else if(active==='evidence')evidence();
   else if(active==='past')historyView();
   else records();
@@ -135,16 +144,17 @@ function bridgeNote(c){
   const parts=b.q4?'上年第四季度 '+fmt(b.q4,2)+' ＋ 本年前三季度 '+fmt(b.now,2):'上个财年 '+fmt(c.ni.at(-1),2)+' ＋ 本财年前 '+(b.months||9)+' 个月 '+fmt(b.now,2)+' − 上年同期 '+fmt(b.prior,2);
   return `<div class="bridge"><b>截至 ${time} 的近四季利润约 ${amount(c.trailing)}元</b><p>${parts}，单位为亿元。算式展示值有取整。${b.warning||'年报可能经过取整或后续重述，请以正式披露为准。'}</p></div>`;
 }
-function calculator(){
+function calculator(simple=false){
   const c=current, s=shareGuess(), quoted=market==='A'?c.a:c.h;
   const entry=s?(market==='A'?'a':'h'):'cap',base=c.ni.at(-1);
-  $('#section').innerHTML=`<div class="layout">
+  $('#section').innerHTML=`<div class="layout ${simple?'reviewGrid':''}">
     <div class="card visual" id="result"></div>
-    <section class="card controls"><div class="row"><h3>测算条件</h3>${tag('reset',icon('reset')+'重置')}</div>
+    <section class="card controls"><div class="row"><h3>${simple?'买入条件':'详细试算'}</h3>${tag('reset',icon('reset')+'重置')}</div>
       <div class="entry">${input(entry,s?'买入价':'买入总市值',unit(),.0001)}</div>
       <small class="snapshot">${s&&!quoted?'请填入股价和下方总股本':`${htmlDate(c)} 快照 · ${s?fmt(quoted,3).replace(/0$/,''):fmt(c.cap)} ${unit()}${s&&!c.hk?'（约）':''}`}${!c.hk?tag('switch',s?'按市值算':'按股价算'):''}</small>
       ${s&&!c.shares?input('shares','总股本','亿股',.0001):''}
-      ${slider('years','持有年数',1,10,1,' 年')}${slider('target','目标年化回报',0,30,.5,'%')}${slider('pe','卖出时市盈率',1,60,.5,' 倍')}${slider('payout','利润分红比例',0,100,5,'%')}
+      ${slider('years','持有年数',1,10,1,' 年')}${slider('target','目标年化回报',0,30,.5,'%')}${simple?'':slider('pe','假设卖出市盈率',1,60,.5,' 倍')+'<small>仅用于详细试算。回报门槛页无需设置此值。</small>'}
+      ${slider('payout','利润分红比例',0,100,.01,'%')}${payoutOptions(c)}
       ${finite(c.trailing)?`<div class="basepick"><small>起始年利润 · 亿元</small><div class="segments"><button data-start="last">年报 ${fmt(c.ni.at(-1))}</button><button data-start="ttm">近四季 ${fmt(c.trailing)}</button></div></div>`:''}
       <details class="more"  ${!finite(base)?'open':''}><summary>${market==='H'?'汇率、股息扣减与股本':'起始利润、股本与股息扣减'}</summary>
       ${market==='H'?input('fx','每港元折合','元',.01,10):''}
@@ -155,7 +165,7 @@ function calculator(){
     </section>
     <section id="recent" class="card quick"></section>
     </div><div id="sim"></div>`;
-  update();
+  if(simple)compare();else update();
 }
 function getP(){
   const s=shareGuess(),h=market==='H';
@@ -171,9 +181,10 @@ function edit(e){
     $('#out-'+k).textContent=params[k]+n.dataset.suffix;
     n.style.setProperty('--progress',100*(params[k]-Number(n.min))/(n.max-n.min)+'%');
   }
-  if(['future','revGrowth'].includes(k))simulate();else update();
+  if(active==='check')compare();else if(['future','revGrowth'].includes(k))simulate();else update();
 }
 function update(){
+  settleInputs();
   const c=current,p=getP(),out=$('#result'),r=$('#recent'),sim=$('#sim');
   r.innerHTML=`<div class="row"><h3>${c.r?c.period+' · 经营线索':'年报核对'}</h3><button data-tab="evidence">${c.r?'看证据':'看清单'} ${icon('arrow')}</button></div><p>${c.point||brief(c)}</p>`;
   document.querySelectorAll('[data-start]').forEach(el=>el.classList.toggle('sel',params.base===(el.dataset.start==='last'?c.ni.at(-1):c.trailing)));
@@ -314,7 +325,7 @@ function historyView(){
   ${past.length?`<div class="scroll"><table class="years"><thead><tr><th>财年</th><th>营收</th><th>归属利润</th><th>同比</th><th>${isBank(c)?'期末归母权益':'利润 / 营收'}</th>${c.cash.length&&!isBank(c)?'<th>经营现金流</th>':''}</tr></thead><tbody>
   ${n.map((v,i)=>`<tr><th>${start+i}</th><td>${fmt(rev[i],2)}</td><td class="${v<0?'red':''}">${fmt(v,2)}</td><td>${i>0&&n[i-1]>0&&finite(v)?signed(100*(v/n[i-1]-1)):'—'}</td><td>${isBank(c)?fmt(c.equity[i]):rev[i]>0&&finite(v)?fmt(100*v/rev[i],2)+'%':'—'}</td>${c.cash.length&&!isBank(c)?`<td>${fmt(c.cash[i],2)}</td>`:''}</tr>`).reverse().join('')}</tbody></table></div>
   <p class="muted">${c.id.length===6?'历史金额经过压缩取近似值。归属利润采用归母净利润，银行等还需核对普通股可享利润。':'利润采用公司权益持有人应占口径。'}${c.id==='09988'?'阿里巴巴为截至 3 月底的财年，利润为普通股股东应占。':''} 上年亏损或缺失时省略同比。“—”代表缺失或不适用。历年并表范围可能不同，未统一重述。</p>`:''}
-  ${refs(c)}<div class="bottom">${tag('help','数据说明')}<button data-tab="calc">回到测算 ${icon('arrow')}</button></div></section>`;
+  ${refs(c)}<div class="bottom"><button data-tab="payout">历年分红</button><button data-tab="check">回到门槛 ${icon('arrow')}</button></div></section>`;
 }
 function show(title,body){
   $('#paper').innerHTML=`<div class="row"><h2>${title}</h2><button aria-label="关闭" data-act="close">${icon('cross')}</button></div>${body}`;
@@ -326,10 +337,11 @@ function guide(){
     <p>当前是 <b>${esc(c.name)}</b>。换公司时，在页面顶端输入名称或代码，按回车。想看海螺水泥，可以搜 A 股 600585 或 H 股 00914。</p>
     <h3>第一步　按打算买入的价格试算</h3>
     <p>点“${shareGuess()?'改买入价':'改买入市值'}”，输入你看中的${shareGuess()?'价格':'总市值'}。页面上的初始值是历史快照。拖动滑块设置持有年数和目标年化，数字会立即更新。</p>
-    <h3>第二步　看这笔投资要求公司赚多少</h3>
-    <p>图上方的蓝色大数是最后一年需要赚到的利润。浅色柱是历年利润，蓝色柱是本次测算的门槛。你可以点“历年财报”查看更早的数据。</p>
-    <h3>第三步　填入你自己的判断</h3>
-    <p>点“填利润看回报”，在“最后一年能赚”填入估计的利润，单位为人民币亿元。看年化回报，再看九宫格左上角，了解利润和卖出估值同时比假设低三成的结果。</p>
+    <h3>第二步　查分红，有记录才算</h3>
+    <p>点“历年分红”查每年的派息和占利润的比例。近五个财年中有至少三年可比时，用中位数试算。点“不分红”可对照现金回报变化。</p>
+    <h3>第三步　比较不同盈利水平的卖出门槛</h3>
+    <p>“回报门槛”列出几种历史利润水平。点其中一行，看要实现目标，最后至少要卖到什么价格、相当于多少倍市盈率。如果这个倍数高于以往大多数年份，想想还有哪些证据支持盈利继续增长。历史次数不代表概率。</p>
+    <p>如需自己设置卖出倍数，在“详细试算”中看利润门槛和九种回报情景。</p>
     <h3>第四步　留下复查依据</h3>
     <p>打开“经营证据”核对资料。点“记下判断”，写下什么情况出现时自己会改变看法。以后从“研究笔记”还原当时的测算。</p>
     <div class="bottom"><button data-act="help">数据与公式</button><button class="primary" data-act="entry">开始试算</button></div>
@@ -337,8 +349,8 @@ function guide(){
 }
 function jumpToInput(outcome){
   if(modal.open)modal.close();
-  if(active!=='calc'){active='calc';render()}
-  const target=outcome?$('#sim [data-k="future"]'):null;
+  if(!['calc','check'].includes(active)){active='check';render()}
+  const target=outcome?$('[data-k="future"]'):null;
   const el=target||$('.controls input:invalid')||$('.entry input');
   if(!el)return;
   const details=el.closest('details');if(details)details.open=true;
@@ -349,27 +361,32 @@ function jumpToInput(outcome){
 function help(){
   show('数据与计算方法',`<div class="prose">
     <h3>从哪一个数字开始？</h3>
-    <p>把买入价替换成你能成交的价格。若只提供总市值，可切换到股价模式，自填买入价与总股本。默认回报、分红和卖出市盈率都是可编辑算例。已有持仓若在考虑继续持有，可用今天能卖出的价格核算机会成本。</p>
-    <h3>怎样倒推？</h3>
+    <p>把买入价替换成你能成交的价格。若只提供总市值，可切换到股价模式，自填买入价与总股本。默认回报是试算目标。分红比例以最近五个财年中至少三个可比年度的中位数为参考，样本不足或中位数超过 100% 时暂不计分红。已有持仓若在考虑继续持有，可用今天能卖出的价格核算机会成本。</p>
+    <h3>先算卖出门槛</h3>
+    <p>不用填未来市盈率。先把每年的分红折算成今天的钱，从买入成本中扣除。剩余部分按目标回报滚到最后一年，就是那时至少要收回的卖出款。再除以所选情景下归属原股东的末年利润，得到所需市盈率。中途分红已足够时，卖出门槛按零列示。详细试算才需要你设定卖出倍数。</p>
+    <h3>详细试算怎样倒推？</h3>
     <p>设买入成本 C = 股价 × 总股本 × 汇率，或直接输入总市值。假设年利润从起始值直线变化到第 N 年的 X。给定分红比例 d、股息扣减 t、年股本增幅 s、卖出市盈率 M 和要求回报 r，求使下式成立的 X。</p>
     <div class="math">C = Σ [max(当年利润, 0) × d × (1 − t) ÷ ((1 + s) × (1 + r))ⁱ] + X × M ÷ ((1 + s) × (1 + r))ᴺ</div>
-    <p>起始利润可选近四季的公司，其计算过程见经营证据。起始值改变分红路径和反推门槛，不会改动你填入的末年利润。第 1 到 N 年年末分红，最后一次分红后卖出，卖出价按当年盈利计。求年化时固定 X 反解内部收益率。图里年均增速只比较起点和终点。无正利润基数时不计算增速。未核实全年利润时起点暂设零，默认无分红。</p>
+    <p>起始利润可选近四季的公司，其计算过程见经营证据。起始值改变分红路径和反推门槛，不会改动你填入的末年利润。第 1 到 N 年年末分红，最后一次分红后卖出，卖出价按当年盈利计。求年化时固定 X 反解内部收益率。图里年均增速只比较起点和终点。无正利润基数时不计算增速。未核实全年利润时，须先补充起始利润。</p>
     <p>股本稀释或净回购会改变每股权益。输入总利润时要自行考虑回购、分红对再投资的影响。分红不保证兑现，模型不校验资本需求。默认不扣税费，港元兑人民币汇率保持不变。A/H 分别按同一公司全部股数折算，两个价格不相加。相同条件比较时共用退出倍数与股息扣减比例。</p>
     <h3>覆盖与日期</h3>
     <p>${stocks.length.toLocaleString()} 家公司中，沪深历史样本 5,217 家，另补力勤资源。共有 211 对 A/H，另有 46 家港股样本。港股包含非 H 股公司，未覆盖所有上市公司。蓝点标记的 ${focus.length} 家有单独研究，其余为历史数据和行业核对提示。</p>
     <p>沪深公司采用 2010–2025 年报摘要及 2026-10-30 市值。A/H 两地和其余港股价格采用 2026-11-13 快照，当时每港元折 ${fx} 元。部分股本由市值与同期价格反推，个别使用季报股本。最近报告独立阅读，不把单季数字年化，不自动更新。数据会过期，停牌、配股、拆股和口径调整均需复核。</p>
+    <p>历年派息和补充的同日股价来自东方财富。分红按归属财年合计，口径与缺口见“历年分红”。</p>
     <p>所有价格和市值均为历史参考，计算出的价格只适用于所设现金流。样本含幸存者偏差，历史达到某水平的次数不能当作未来概率。</p>
     <div class="refs">${link('https://github.com/wanglu2016/agu-jiangyu/tree/8bd7820fc454fd996ed9afb8f32a46f6714321af','A 股疆域图 · 固定数据版本')}${link('https://github.com/wanglu2016/gpt-china-stocks','项目与口径说明')}</div>
     <small>个人笔记保存在当前浏览器，可手动导出。页面不上传输入，也不调用在线模型。研究用途，不构成投资建议。</small></div>`);
 }
-function summary(p,m){
+function summary(p,m,scenario='calc'){
   const price=p.units==='share'?(m==='A'?fmt(p.a,2)+' 元':fmt(p.h,3)+' 港元'):amount(p.cap)+'元市值';
-  return `${price} · ${p.years} 年 · 目标 ${p.target}% · 期末 ${p.pe} 倍 · 分红 ${p.payout}%`;
+  return `${price} · ${p.years} 年 · 目标 ${p.target}%${scenario==='calc'?' · 期末 '+p.pe+' 倍':''} · 分红 ${p.payout}%`;
 }
 function saveForm(){
-  const p=getP(),c=current;if(!p){toast('请先补齐买入条件');active='calc';render();return}
-  const req=solve(p);
-  show('记下判断 · '+esc(c.name),`<form id="write"><p>${summary(p,market)}</p><p>${req===null?'当前分红假设已覆盖成本':`第 ${p.years} 年利润门槛约 <b>${amount(req)}元</b>`}${p.future>0?`，我的假设为 <b>${amount(p.future)}元</b>。`:''}</p>
+  const p=getP(),c=current;if(!p){toast('请先补齐买入条件');active='check';render();return}
+  const scenario=active==='calc'?'calc':'check';
+  const target=Finance.hurdle(p,p.future);
+  const req=scenario==='calc'?solve(p):null;
+  show('记下判断 · '+esc(c.name),`<form id="write"><p>${summary(p,market,scenario)}</p><p>${scenario==='check'?(target?'所需卖出市盈率 '+fmt(target.multiple,2)+' 倍':'尚未设定正利润情景'):req===null?'当前分红假设已覆盖成本':`第 ${p.years} 年利润门槛约 <b>${amount(req)}元</b>`}${p.future>0?`，我的假设为 <b>${amount(p.future)}元</b>。`:''}</p>
     <label>我认为这家公司能做到什么？<textarea name="reason" maxlength="1600" placeholder="写下关键假设，方便下次财报出来后复查。"></textarea></label>
     <label>哪些证据会改变判断？<textarea name="change" maxlength="1600">${esc(checklist(c).join('\n'))}</textarea></label>
     <label>打算何时复查（可选）<input type="date" name="date"></label>
@@ -377,7 +394,7 @@ function saveForm(){
     <button type="submit" class="primary">保存到研究笔记</button></form>`);
   $('#write').onsubmit=e=>{
     e.preventDefault();const values=Object.fromEntries(new FormData(e.target));
-    const item={time:Date.now(),id:c.id,market,params:{...params},req,ret:p.future>0?irr(p,p.future):null,...values};
+    const item={time:Date.now(),id:c.id,market,scenario,multiple:target?.multiple,params:{...params},req,ret:scenario==='calc'&&p.future>0?irr(p,p.future):null,...values};
     if(writeBook([item,...book])){modal.close();toast('已保存，可在研究笔记复查');if(active==='record')records()}
   };
 }
@@ -386,8 +403,8 @@ function listBook(all=false){
   return `<div class="records">${items.map(item=>{
     let c=byID.get(item.id);
     return `<section><div class="row"><b>${esc(c.name)} · ${item.market==='A'?'A 股':'港股'}</b><small>${new Date(item.time).toLocaleDateString('zh-CN')} 记录</small></div>
-      <p>${esc(summary(item.params,item.market))}</p>
-      <p>利润门槛 ${finite(item.req)?amount(item.req)+'元':'—'} · 我的假设 ${item.params.future>0?amount(item.params.future)+'元':'—'} · 年化 ${signed(item.ret)}</p>
+      <p>${esc(summary(item.params,item.market,item.scenario))}</p>
+      <p>${item.scenario==='check'?'所需市盈率 '+fmt(item.multiple,2)+' 倍':'利润门槛 '+(finite(item.req)?amount(item.req)+'元':'—')+' · 年化 '+signed(item.ret)} · 末年利润 ${item.params.future>0?amount(item.params.future)+'元':'—'}</p>
       ${item.reason?`<p class="written">${esc(item.reason)}</p>`:''}
       <div class="check written">${esc(item.change||'未设复查条件')}</div>
       ${item.review?`<p class="written"><b>复查结果</b>　${esc(item.review)}</p>`:''}
@@ -397,9 +414,9 @@ function listBook(all=false){
 function records(){
   $('#section').innerHTML=`<div class="card"><div class="row"><h2>${esc(current.name)} · 复查笔记</h2>${tag('book','全部笔记 ↗')}</div>${listBook()}${tag('save','＋ 记下本次判断')}</div>`;
 }
-function notebook(){show('研究笔记',`<p>保存在当前浏览器 · 未复查的记录按复查日期排序</p>${book.length?tag('download','导出全部为 Markdown ↓'):''}${listBook(true)}`)}
+function notebook(){show('研究笔记',`<button data-tab="record">只看${esc(current.name)}的笔记</button><p>保存在当前浏览器 · 未复查的记录按复查日期排序</p>${book.length?tag('download','导出全部为 Markdown ↓'):''}${listBook(true)}`)}
 function download(){
-  const s='# 我的研究笔记\n\n'+book.map(e=>`## ${byID.get(e.id).name} · ${e.market} · ${new Date(e.time).toLocaleDateString('zh-CN')}\n\n${summary(e.params,e.market)}\n\n第 ${e.params.years} 年利润门槛 ${amount(e.req)}，情景年化 ${signed(e.ret)}。\n\n${e.reason}\n\n复查日 ${e.date||'未设'}\n\n${e.change}\n\n复查结果　${e.review||'待核对'}\n\n参数备份\n\n    ${JSON.stringify(e.params)}\n`).join('\n');
+  const s='# 我的研究笔记\n\n'+book.map(e=>`## ${byID.get(e.id).name} · ${e.market} · ${new Date(e.time).toLocaleDateString('zh-CN')}\n\n${summary(e.params,e.market,e.scenario)}\n\n第 ${e.params.years} 年${e.scenario==='check'?'所需市盈率 '+fmt(e.multiple,2)+' 倍，情景利润 '+amount(e.params.future):'利润门槛 '+amount(e.req)+'，情景年化 '+signed(e.ret)}。\n\n${e.reason}\n\n复查日 ${e.date||'未设'}\n\n${e.change}\n\n复查结果　${e.review||'待核对'}\n\n参数备份\n\n    ${JSON.stringify(e.params)}\n`).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/markdown;charset=utf-8'}));a.download='我的公司研究笔记.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 }
 function handle(e){
@@ -408,16 +425,24 @@ function handle(e){
   const d=btn.dataset;
   if(d.side){side=d.side;displayed=50;filter='';sidebar();return}
   if(d.id){choose(byID.get(d.id),d.h||'A');return}
-  if(d.market){if(d.market===market)return;choose(current,d.market);return}
-  if(d.tab){active=d.tab;render();window.scrollTo(0,0);return}
+  if(d.market){if(d.market===market)return;restoreTab=active;choose(current,d.market);return}
+  if(d.tab){if(modal.open)modal.close();active=d.tab;render();window.scrollTo(0,0);return}
+  if(d.rate!=null){
+    const el=$('[data-k=payout]');el.value=d.rate;edit({target:el});return;
+  }
+  if(d.pick!=null){
+    params.future=Number(d.pick);
+    const target=$('[data-k=future]');if(target)target.value=params.future;
+    compare();return;
+  }
   if(d.start){
     params.base=d.start==='ttm'?current.trailing:current.ni.at(-1);
-    $('[data-k="base"]').value=params.base;update();return;
+    $('[data-k="base"]').value=params.base;redraw();return;
   }
   if(d.preset){params.future=estimate(d.preset);$('[data-k="future"]').value=params.future;simulate();return}
   if(d.load||d.remove||d.review){
     const item=book.find(x=>x.time===Number(d.load||d.remove||d.review));if(!item)return;
-    if(d.load){modal.close();drafts.set(item.id,{...item.params});choose(byID.get(item.id),item.market);return}
+    if(d.load){modal.close();restoreTab=item.scenario==='check'?'check':'calc';drafts.set(item.id,{...item.params});choose(byID.get(item.id),item.market);return}
     if(d.remove){show('删除这条笔记？',`<p>${esc(byID.get(item.id).name)} · ${new Date(item.time).toLocaleDateString('zh-CN')} 的记录会从本浏览器中移除。</p><button data-delete="${item.time}">确定删除</button>`);return}
     show('复查 · '+esc(byID.get(item.id).name),`<p class="written">${esc(item.change)}</p><textarea id="review" maxlength="1600" placeholder="对照新财报，哪些假设还成立？">${esc(item.review)}</textarea><button class="primary" data-accept="${item.time}">保存复查</button>`);return
   }
@@ -438,8 +463,8 @@ function handle(e){
     case 'switch':
       if(shareGuess()){params.cap=params.a>0&&params.shares>0?rnd(params.a*params.shares):current.cap;params.units='total'}
       else {params.units='share';if(params.shares>0&&params.cap>0)params.a=rnd(params.cap/params.shares,3)}
-      calculator();break;
-    case 'reset':params=make(current);drafts.set(current.id,params);calculator();break;
+      viewModel();break;
+    case 'reset':params=make(current);drafts.set(current.id,params);viewModel();break;
   }
 }
 init().catch(e=>{console.error(e);work.innerHTML='<div class="card">读取数据失败。请用新版 Safari、Chrome 或 Edge 打开，并确认 data 目录完整。</div>'});

@@ -42,6 +42,22 @@ const Finance=(()=>{
     const a=arr.filter(valid).sort((a,b)=>a-b);
     return a.length?(a[(a.length-1)>>1]+a[a.length>>1])/2:null;
   };
-  return {flows,value,solve,irr,median};
+  // Solve for the terminal multiple, not earnings. All money is per original stake.
+  // The zero lower bound means dividends by themselves already meet the target.
+  function hurdle(p,final){
+    if(!(final>0)||!valid(final)||!(p.cost>0))return null;
+    const q={...p,pe:0};
+    const dividends=value(q,final);
+    const sale=Math.max(0,p.cost-dividends)*(1+p.target/100)**p.years;
+    const multiple=sale*(1+p.dilution/100)**p.years/final;
+    return {dividends,sale,multiple,coverage:100*dividends/p.cost};
+  }
+  function typical(series){
+    const sample=series.slice(-5).map(x=>x?.rate).filter(valid);
+    const center=sample.length>=3?median(sample):null;
+    const use=valid(center)&&center>=0&&center<=100;
+    return {sample,center,use,rate:use?Math.round(center*100)/100:0};
+  }
+  return {flows,value,solve,irr,median,hurdle,typical};
 })();
 if(typeof module!=='undefined')module.exports=Finance;
