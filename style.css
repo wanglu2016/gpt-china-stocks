@@ -166,3 +166,9 @@ nav [data-act=guide]{color:var(--blue);font-weight:650}
  .answer b{font-size:29px}.answer span{font-size:12px}
  .reviewGrid .asklead,.readout p{font-size:13px}
 }
+.changes{margin-top:16px;padding:17px 20px;background:#f0f5fc;border-radius:10px}
+.changes p{margin:5px 0 10px;color:#465b78}
+.changes>div{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.changes section{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center}
+.changes small{flex-basis:100%}.changes strong{color:#204aa2}
+@media(max-width:540px){.changes{padding:13px}.changes section{font-size:12px}.changes>div{gap:9px}.changes strong{font-size:15px}.changes p{font-size:13px}.changes h3{font-size:15px}}

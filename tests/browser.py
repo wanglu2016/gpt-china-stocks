@@ -42,6 +42,10 @@ with sync_playwright() as pw:
     click('[data-delete]')
     click('[data-act=close]')
     click('.steps [data-tab=payout]')
+    assert page.url.endswith('#600585/payout')
+    assert '派的钱却少了' in loc('.changes').inner_text()
+    page.reload()
+    loc('.payTable').wait_for()
     assert loc('.payTable tbody tr').count()==16
     assert '2026 中期' in loc('.interim').inner_text()
     click('.tabs [data-tab=check]')
@@ -59,7 +63,7 @@ with sync_playwright() as pw:
     click('[data-start=ttm]')
     click('[data-market=H]')
     loc('[data-k=h]').wait_for()
-    assert page.url.endswith('#00914')
+    assert page.url.endswith('#00914/calc')
     assert loc('[data-k=payout]').input_value()=='48.68'
     click('.tabs [data-tab=calc]')
     fill('[data-k=h]','19.2')
@@ -82,9 +86,14 @@ with sync_playwright() as pw:
     assert '已查公司公告' in Path(d.value.path()).read_text()
     click('[data-act=close]')
     page.reload()
-    loc('.answer').wait_for()
+    loc('.big').wait_for()
+    page.evaluate("""()=>{let old=JSON.parse(localStorage.getItem(key));delete old[0].scenario;localStorage.setItem(key,JSON.stringify(old))}""")
+    page.reload()
+    loc('.big').wait_for()
     click('[data-act=book]')
     click('[data-load]')
+    page.wait_for_function('params.h===19.2')
+    loc('[data-k=pe]').wait_for()
     assert loc('[data-k=h]').input_value()=='19.2'
     assert loc('[data-k=dilution]').input_value()=='3'
     click('[data-act=book]')

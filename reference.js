@@ -37,8 +37,8 @@ function payoutLabel(row){
 function payoutOptions(c){
   const last=c.history.at(-1);
   const opts=[[0,'不分红']];
-  if(c.typical.use)opts.unshift([c.typical.rate,'中位数']);
-  if(finite(last.rate)&&last.rate>=0&&last.rate<=100)opts.push([rnd(last.rate,2),last.year+' 年']);
+  if(c.typical.use&&c.typical.rate>0)opts.unshift([c.typical.rate,'中位数']);
+  if(finite(last.rate)&&last.rate>0&&last.rate<=100&&rnd(last.rate,2)!==c.typical.rate)opts.push([rnd(last.rate,2),last.year+' 年']);
   return `<div class="payInfo"><div class="rateChoices">${opts.map(([v,name])=>`<button data-rate="${v}">${name} ${fmt(v,v===0?0:2)}%</button>`).join('')}</div>
     <small>${payoutSummary(c)}。${c.typical.use?'可点选或拖动滑块，历史分红未必持续。':'默认不计未来分红，实际派息未知。'}</small>
     <button data-tab="payout">查历年分红与利润 ${icon('arrow')}</button></div>`;
@@ -79,7 +79,7 @@ function payouts(c,short=false){
   const showPE=!short&&market==='A';
   return `<div class="row payTitle"><h2>${short?'近五年分红':'历年分红'}${hk?' · 每股估算':''}</h2>${short?'<button data-tab="payout">全部年份 '+icon('arrow')+'</button>':'<button data-tab="check">回到门槛 '+icon('arrow')+'</button>'}</div>
     <small>${hk?'按人民币元折算，每股现金 ÷ 基本每股收益':'人民币亿元，实际现金分红 ÷ 当年归母利润'}</small>
-    ${!short?interim(c):''}
+    ${!short?payoutChange(c)+interim(c):''}
     <div class="scroll"><table class="payTable years"><thead><tr><th>财年</th><th>分红比例</th><th>${per}</th><th>${div}</th>${showPE?'<th>次年 6 月估值</th>':''}</tr></thead>
     <tbody>${rows.map(x=>`<tr><th>${x.year}</th><td class="percent ${x.rate>100?'red':''}">${payoutLabel(x)}</td><td>${hk?fmt(x.eps,3):fmt(x.profit,2)}</td><td>${hk?fmt(x.dps,4):fmt(x.cash,2)}</td>${showPE?`<td>${x.pe>0?fmt(x.pe,2)+' 倍':'—'}</td>`:''}</tr>`).join('')}</tbody></table></div>
     ${short?interim(c):''}
@@ -134,17 +134,17 @@ function compare(){
     readout=`<div class="readout"><div class="keyLine"><span>第 ${p.years} 年赚 ${fmt(p.future)} 亿元时</span><span>目标年化 ${p.target}%</span></div>
     <div class="answer"><b>${fmt(ask.multiple,1)} <em>倍</em></b><span>所需卖出市盈率<br>对应${price} ${showPrice(ask.sale)} ${unit()}</span></div>
     ${note?`<p>${note}</p>`:''}
-    <small>${p.payout>0?`若不分红，门槛升至 ${fmt(none.multiple,1)} 倍。`:'本情景暂不计分红。'}分红折现后可覆盖买入成本的 ${fmt(ask.coverage)}%。</small></div>`;
+    <small>${p.payout>0?`若不分红，门槛为 ${fmt(none.multiple,1)} 倍。`:'本情景暂不计分红。'}分红折现后可覆盖买入成本的 ${fmt(ask.coverage)}%。</small></div>`;
   }
   out.innerHTML=`<div class="row"><h2>卖到多少倍，才能达到目标？</h2><button class="subtle" data-act="help">怎么算 ${icon('info')}</button></div>
-    <p class="asklead">按 ${showPrice(p.cost)} ${unit()}买入，持有 ${p.years} 年，目标年化 ${p.target}%。点选历史利润作为末年情景。</p>
+    <p class="asklead">${(shareGuess()?(market==='A'?p.a===c.a:p.h===c.h):p.cap===c.cap)?htmlDate(c)+' 快照 · ':''}按 ${showPrice(p.cost)} ${unit()}买入，持有 ${p.years} 年，目标年化 ${p.target}%。点选历史利润作为末年情景。</p>
     ${list.length?`<div class="scenarioRows"><div class="srow head"><span>利润情景</span><span>末年赚 / 亿</span><span>${price} / ${unit()}</span><span>需多少倍</span></div>
     ${list.map(([name,x])=>{
       const result=Finance.hurdle(p,x);
       return `<button class="srow" data-pick="${x}" aria-pressed="${p.future===x}"><span>${name}</span><span>${fmt(x,x<10?2:1)}</span><span>${showPrice(result.sale)}</span><strong>${fmt(result.multiple,1)} 倍</strong></button>`;
     }).join('')}</div>`:''}
     ${readout||'<div class="explain">末年仍亏损时，市盈率法不适用。若要研究扭亏，请选取上方正利润情景，或自填扭亏后的利润。</div>'}
-    <small class="note">${series.length>=3?peSource(c)+'历史次数不代表未来概率。':market==='H'?'暂无同口径的港股历史估值序列。':'历史正利润估值点不足三个。'} 从${basis}利润 ${fmt(p.base,2)} 亿元直线过渡，正利润的 ${p.payout}% 用于分红。${p.base<=0?'起点亏损，扭亏前不计分红。':''}</small>`;
+    <small class="note">${series.length>=3?peSource(c)+'历史次数不代表未来概率。':market==='H'?'暂无同口径的港股历史估值序列。':'历史正利润估值点不足三个。'} 从${basis}利润 ${fmt(p.base,2)} 亿元直线过渡，正利润的 ${p.payout}% 用于分红。${p.base===c.trailing&&bridges[c.id]?.warning?bridges[c.id].warning:''}${p.base<=0?'起点亏损，扭亏前不计分红。':''}</small>`;
   if(!sim.querySelector('[data-k=future]')){
     sim.innerHTML=`<div class="card custom"><div class="row"><h3>换成自己的盈利判断</h3>${input('future','末年利润','亿元',.00001,1e8)}</div>
       <div id="pairCompare"></div><p>${c.point||brief(c)}</p>
@@ -153,5 +153,20 @@ function compare(){
   const other=market==='A'?'H':'A';
   const otherCost=(market==='A'?p.h*p.fx:p.a)*p.shares;
   $('#pairCompare').innerHTML=c.id.length===6&&c.hk&&ask&&otherCost>0?`<div class="pair"><b>${other} 股对照</b>　同样的盈利和分红，${other} 股需要 ${fmt(Finance.hurdle({...p,cost:otherCost},p.future).multiple,1)} 倍。<button data-market="${other}">切换 ${other} 股 →</button><small>两边股息均扣减 ${p.tax}%，每港元折 ${p.fx} 元人民币，汇率固定。</small></div>`:'';
+}
+
+
+function payoutChange(c){
+  const rows=c.history.slice(-5);
+  const a=rows[0],b=rows.at(-1);
+  const cash=c.hkOnly?'dps':'cash';
+  if(rows.length<5||!finite(a.rate)||!finite(b.rate)||!finite(a[cash])||!finite(b[cash]))return '';
+  const income=c.hkOnly?'eps':'profit';
+  const unit=c.hkOnly?' 元':' 亿',places=c.hkOnly?3:2;
+  const rose=b.rate>a.rate,down=b[cash]<a[cash];
+  const trends=rose&&down?'分红比例上升，派的钱却少了':b.rate<a.rate&&b[cash]>a[cash]?'分红比例下降，派的钱却多了':'分红比例和派现金额怎样变化？';
+  const n=(v,d=places)=>fmt(v,d)+unit;
+  return `<div class="changes"><h3>${trends}</h3><p>${a.year} 至 ${b.year} 财年，分红比例从 <b>${fmt(a.rate,2)}%</b> 变为 <b>${fmt(b.rate,2)}%</b>。</p>
+  <div>${[[income,c.hkOnly?'每股收益':'归母利润'],[cash,c.hkOnly?'每股现金':'派现总额']].map(([k,title])=>`<section><small>${title}</small><span>${n(a[k])} → ${n(b[k])}</span><strong>${a[k]>0?signed((b[k]/a[k]-1)*100):'起点为零'}</strong></section>`).join('')}</div></div>`;
 }
 

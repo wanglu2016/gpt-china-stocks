@@ -84,9 +84,9 @@ function choose(c,force){
   if(location.hash===hash)route();else location.hash=hash;
 }
 function route(){
-  const raw=location.hash.slice(1);
+  const [raw,tab]=location.hash.slice(1).split('/');
   current=byID.get(raw)||byHK.get(raw)||byID.get('600585');
-  market=raw===current.hk||current.id.length===5?'H':'A';active=restoreTab||'check';restoreTab=null;
+  market=raw===current.hk||current.id.length===5?'H':'A';active=restoreTab||(paths.includes(tab)?tab:'check');restoreTab=null;
   params=drafts.get(current.id)||make(current);drafts.set(current.id,params);
   if(!current.r&&side==='focus'){side='all';filter='';displayed=50}
   if((side==='AH'&&(!current.hk||current.id.length===5))||(filter&&current.ind!==filter)){side='all';filter=''}
@@ -113,6 +113,9 @@ function sidebar(){
    <div class="muted footnote"><i></i> 附公告解读与复查清单</div>`;
 }
 function render(){
+  const code=market==='H'?current.hk:current.id;
+  const dest='#'+code+(active!=='check'&&paths.includes(active)?'/'+active:'');
+  if(location.hash!==dest&&(location.hash||active!=='check'))history.replaceState(null,'',dest);
   sidebar();const c=current;
   const toggle=c.id.length===6&&c.hk?`<div class="segments markets">${['A','H'].map(m=>`<button data-market="${m}" class="${m===market?'sel':''}">${m} 股 ${m==='A'?c.id:c.hk}</button>`).join('')}</div>`:`<span class="ticker">${market==='A'?'A 股':'港股'} · ${c.id}</span>`;
   work.innerHTML=`<div class="titleline"><div class="title"><h1>${esc(c.name)}</h1>${toggle}<span class="industry">${sectors[c.ind]}</span></div>
