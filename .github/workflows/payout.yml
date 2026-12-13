@@ -5,19 +5,19 @@ on:
     branches: [data/annual-payout]
     paths: ['tools/payout.py', '.github/workflows/payout.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - run: python -u tools/payout.py
-      - uses: actions/upload-artifact@v4
-        if: hashFiles('payout.json.gz') != ''
-        with:
-          name: annual-dividends
-          path: payout.json.gz
-          retention-days: 3
+      - name: 保存待核对的原始数据到数据分支
+        if: github.ref == 'refs/heads/data/annual-payout'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- staging/*.json.gz
+          git diff --cached --quiet || git commit -m '更新分红核对样本，不改动线上站点'
+          git push origin HEAD:refs/heads/data/annual-payout
