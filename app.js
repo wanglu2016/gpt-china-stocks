@@ -422,7 +422,7 @@ function handle(e){
   const d=btn.dataset;
   if(d.side){side=d.side;displayed=50;filter='';sidebar();return}
   if(d.id){choose(byID.get(d.id),d.h||'A');return}
-  if(d.market){if(d.market===market)return;choose(current,d.market);return}
+  if(d.market){if(d.market===market)return;restoreTab=active;choose(current,d.market);return}
   if(d.tab){if(modal.open)modal.close();active=d.tab;render();window.scrollTo(0,0);return}
   if(d.rate!=null){
     const el=$('[data-k=payout]');el.value=d.rate;edit({target:el});return;

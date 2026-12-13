@@ -9,8 +9,6 @@ function attachHistory(c,record={}){
     c.cap=rnd(c.a*c.shares,4);
   }
   c.periodic=record.partial;
-  c.fxUnit=record.currency;
-  c.hkPE=record.hkPE||{};
   c.hkOnly=c.id.length===5;
   if(c.hkOnly&&!c.r&&lookup.size){
     c.end=Math.max(...lookup.keys());
