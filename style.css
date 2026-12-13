@@ -99,3 +99,11 @@ textarea{height:104px;resize:vertical}.written{white-space:pre-wrap;overflow-wra
 
 .guide{color:var(--secondary);margin:8px 0;font-size:13px}
 .composition{margin:18px 0;color:#48617e;font-size:13px}.composition p{line-height:1.85}.composition b{color:#203a61}.track{background:#476dd5;height:9px;border-radius:5px;overflow:hidden;margin:9px 0 10px}.track div{height:100%;background:#9fc8ce}.composition .row{flex-wrap:wrap}
+
+.steps{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0 6px}
+.steps button{font-size:14px;line-height:1.35;background:#fff;border:1px solid #c8d5ea;border-radius:7px;padding:7px 13px;color:#204bb6}
+.steps button:hover,.steps button:focus-visible{background:#e5edff}
+nav [data-act=guide]{color:var(--blue);font-weight:650}
+.walkthrough .bottom{justify-content:space-between}.walkthrough p:not(.muted){font-size:16px}
+@media(max-width:520px){.steps{gap:6px}.steps button{flex:1;padding:8px 4px;font-size:13px}}
+@media(max-width:360px){.steps button{font-size:12px}nav{gap:7px}.brand{font-size:14px}}

@@ -19,6 +19,17 @@ with sync_playwright() as pw:
     page.goto(path.as_uri())
     loc('.big').wait_for()
     assert '109.8' in loc('.big').inner_text()
+    click('[data-act=guide]')
+    click('[data-act=entry].primary')
+    assert page.evaluate("document.activeElement.name")== "a"
+    click('[data-act=outcome]')
+    assert page.evaluate("document.activeElement.name")== "future"
+    fill('[name=future]','81.1')
+    assert loc('.metrics strong').first.inner_text()=='+3.4%'
+    click('.steps [data-tab=evidence]')
+    assert '下一份财报' in loc('#section').inner_text()
+    click('[data-tab=calc]')
+    click('[data-act=reset]')
     click('[data-start=last]')
     assert '107.0' in loc('.big').inner_text()
     click('[data-start=ttm]')

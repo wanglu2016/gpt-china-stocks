@@ -114,6 +114,7 @@ function render(){
   work.innerHTML=`<div class="titleline"><div class="title"><h1>${esc(c.name)}</h1>${toggle}<span class="industry">${sectors[c.ind]}</span></div>
     <button class="primary" data-act="save">${icon('bookmark')}记下判断</button></div>
     <div class="topic">${c.topic||'从买入成本倒推未来要实现的利润，再核对历史财报。'}</div>
+    ${active==='calc'?`<div class="steps" aria-label="快速操作"><button data-act="entry">改${shareGuess()?'买入价':'买入市值'}</button><button data-act="outcome">填利润看回报</button><button data-tab="evidence">${c.r?'查经营证据':'看核对清单'}</button></div>`:''}
     <div class="tabs">${choices.map((v,i)=>`<button class="${active===paths[i]?'selected':''}" data-tab="${paths[i]}">${i===0?'买入测算':v}</button>`).join('')}</div><div id="section"></div>`;
   if(active==='calc')calculator();
   else if(active==='evidence')evidence();
@@ -319,6 +320,32 @@ function show(title,body){
   $('#paper').innerHTML=`<div class="row"><h2>${title}</h2><button aria-label="关闭" data-act="close">${icon('cross')}</button></div>${body}`;
   if(!modal.open)modal.showModal();modal.scrollTop=0;
 }
+function guide(){
+  const c=current;
+  show('第一次使用',`<div class="prose walkthrough">
+    <p>当前是 <b>${esc(c.name)}</b>。换公司时，在页面顶端输入名称或代码，按回车。想看海螺水泥，可以搜 A 股 600585 或 H 股 00914。</p>
+    <h3>第一步　按打算买入的价格试算</h3>
+    <p>点“${shareGuess()?'改买入价':'改买入市值'}”，输入你看中的${shareGuess()?'价格':'总市值'}。页面上的初始值是历史快照。拖动滑块设置持有年数和目标年化，数字会立即更新。</p>
+    <h3>第二步　看这笔投资要求公司赚多少</h3>
+    <p>图上方的蓝色大数是最后一年需要赚到的利润。浅色柱是历年利润，蓝色柱是本次测算的门槛。你可以点“历年财报”查看更早的数据。</p>
+    <h3>第三步　填入你自己的判断</h3>
+    <p>点“填利润看回报”，在“最后一年能赚”填入估计的利润，单位为人民币亿元。看年化回报，再看九宫格左上角，了解利润和卖出估值同时比假设低三成的结果。</p>
+    <h3>第四步　留下复查依据</h3>
+    <p>打开“经营证据”核对资料。点“记下判断”，写下什么情况出现时自己会改变看法。以后从“研究笔记”还原当时的测算。</p>
+    <div class="bottom"><button data-act="help">数据与公式</button><button class="primary" data-act="entry">开始试算</button></div>
+  </div>`);
+}
+function jumpToInput(outcome){
+  if(modal.open)modal.close();
+  if(active!=='calc'){active='calc';render()}
+  const target=outcome?$('#sim [data-k="future"]'):null;
+  const el=target||$('.controls input:invalid')||$('.entry input');
+  if(!el)return;
+  const details=el.closest('details');if(details)details.open=true;
+  el.focus({preventScroll:true});el.select();
+  el.closest('.field').scrollIntoView({block:'center'});
+  if(outcome&&!target)toast('请先补齐标出的测算条件');
+}
 function help(){
   show('数据与计算方法',`<div class="prose">
     <h3>从哪一个数字开始？</h3>
@@ -401,6 +428,9 @@ function handle(e){
   switch(d.act){
     case 'book':notebook();break;
     case 'close':modal.close();break;
+    case 'guide':guide();break;
+    case 'entry':jumpToInput(false);break;
+    case 'outcome':jumpToInput(true);break;
     case 'help':help();break;
     case 'save':saveForm();break;
     case 'download':download();break;
