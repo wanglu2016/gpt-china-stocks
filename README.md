@@ -2,6 +2,14 @@
 
 ## [点击这里，直接开始使用](https://wanglu2016.github.io/gpt-china-stocks/)
 
+## [分红 · 比较每万元能分多少](https://wanglu2016.github.io/gpt-china-stocks/dividends.html)
+
+[港股样本](https://wanglu2016.github.io/gpt-china-stocks/dividends.html?market=HK) · [211 对 A/H 股对照](https://wanglu2016.github.io/gpt-china-stocks/dividends.html?market=AH) · [海螺水泥减派试算](https://wanglu2016.github.io/gpt-china-stocks/dividends.html#600585)
+
+选市场和行业，按连续派现、减派或支付率变化筛选。点公司查看逐年数据，修改买价、投入、减派幅度和股息扣减比例。五年最低按同一快照价及参考股本折算，包含零分红，缺年留空。它不代表未来最低收入。港股是选取的样本，未核对当日港股通资格。
+
+### 公司研究
+
 手机和电脑都能打开，无需下载、注册或登录。打开后点右上角的 **怎么用**，可随时查看操作说明。
 
 [直接看海螺水泥历年分红](https://wanglu2016.github.io/gpt-china-stocks/#600585/payout) · [海螺水泥 A 股](https://wanglu2016.github.io/gpt-china-stocks/#600585) · [海螺水泥 H 股](https://wanglu2016.github.io/gpt-china-stocks/#00914) · [腾讯控股](https://wanglu2016.github.io/gpt-china-stocks/#00700) · [贵州茅台](https://wanglu2016.github.io/gpt-china-stocks/#600519) · [福斯特](https://wanglu2016.github.io/gpt-china-stocks/#603806) · [阿里巴巴](https://wanglu2016.github.io/gpt-china-stocks/#09988)
@@ -68,7 +76,7 @@
 ## 本地验证
 
 ```bash
-node --test tests/model.test.js
+node --test tests/*.test.js
 python3 tools/offline.py ../GPT研究中国上市公司.html
 ```
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分红 · GPT研究中国上市公司</title>
+<link rel="stylesheet" href="dividends.css">
+</head>
+<body>
+<header><div class="wrap bar"><a href="./" class="brand"><svg width="31" height="31" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#2657dc"/><path d="M7 25V15l5-3v16zm8 3V9l5-3v22z" fill="#fff"/><path d="M23 28V14l5-3v14z" fill="#9ad5ff"/></svg>GPT研究中国上市公司</a><a href="./">公司研究</a><strong>分红</strong></div></header>
+<main class="wrap">
+<section class="intro"><div><h1>分红</h1><p>同样投入一万元，过去五年分得最少的那一年，能拿到多少？</p></div>
+<button id="explain">数据与算法 ↗</button></section>
+<form id="filters">
+<div class="toolbar">
+<div id="markets" aria-label="市场"><button type="button" data-m="all">全部</button><button type="button" data-m="A">A 股</button><button type="button" data-m="HK">港股</button><button type="button" data-m="AH">A / H 对照</button></div>
+<input type="search" id="search" aria-label="搜索公司" placeholder="公司名、代码或拼音首字母">
+<select id="industry" aria-label="行业"><option value="">所有行业</option></select>
+<button type="reset">重置</button></div>
+<div id="presets"><button type="button" data-f="all">全部记录</button><button type="button" data-f="continuous">五年每年分红</button><button type="button" data-f="steady">五年从未减派</button><button type="button" data-f="reverse">比例升，派现金额降</button><button type="button" data-f="high">派现超过利润</button><button type="button" data-f="stop">上年派，本年停</button></div>
+</form>
+<section class="results">
+<div class="summary"><div id="count" role="status">正在读取分红记录…</div><select id="order" aria-label="排序"></select></div>
+<p class="hint" id="hint"></p><p class="hint">价格快照　沪深单列 2026-10-30 · A/H 及其他港股 2026-11-13　｜　支付率 = 分红占利润的比例</p>
+<div id="list"></div>
+<div id="pager"></div>
+</section>
+<footer>财年口径 · 税前估算 · 沪深单列报价取 2026-10-30，A/H 与其他港股取 2026-11-13。历史数据不会自动更新，未覆盖全部港股。<br>研究用途，实际分红请核对公告。<a href="https://github.com/wanglu2016/gpt-china-stocks/blob/main/docs/method.md">数据来源 ↗</a></footer>
+</main>
+<dialog id="detail" aria-labelledby="title"><div class="dialogbar"><h2 id="title"></h2><button id="close" aria-label="关闭">×</button></div><div id="content"></div></dialog>
+<script src="data/snapshot.js"></script><script src="data/benchmarks.js"></script><script src="data/research.js"></script>
+<script src="dividend-model.js"></script><script src="dividends.js"></script>
+</body></html>
